@@ -1,0 +1,36 @@
+drums = [
+  [:drum_tom_hi_hard, :drum_tom_hi_soft, :drum_cowbell],
+  [:drum_tom_mid_hard, :drum_tom_mid_soft, :drum_tom_lo_soft],
+  [:drum_bass_hard, :drum_heavy_kick, :drum_bass_soft],
+  [:drum_snare_hard, :drum_snare_soft, :drum_tom_lo_hard]
+]
+cymbals_left = [
+  [:drum_cymbal_hard, :drum_splash_hard],
+  [:drum_cymbal_soft, :drum_splash_soft],
+  [:drum_cymbal_closed, :drum_cymbal_pedal],
+  [:drum_cymbal_open, :drum_splash_hard]
+]
+cymbals_right = [
+  [:drum_cymbal_open, :drum_cymbal_hard],
+  [:drum_cymbal_soft, :drum_splash_soft],
+  [:drum_cymbal_pedal, :drum_cymbal_closed],
+  [:drum_splash_hard, :drum_cymbal_open]
+]
+
+live_loop :drum do
+  use_real_time
+  cell, volume = sync "/osc*/drum"
+  sample choose(drums[cell]), amp: volume, rate: rrand(0.97, 1.03), pan: 0
+end
+
+live_loop :cymbal_left do
+  use_real_time
+  cell, volume = sync "/osc*/cymbal_left"
+  sample choose(cymbals_left[cell]), amp: volume, rate: rrand(0.97, 1.03), pan: -0.6
+end
+
+live_loop :cymbal_right do
+  use_real_time
+  cell, volume = sync "/osc*/cymbal_right"
+  sample choose(cymbals_right[cell]), amp: volume, rate: rrand(0.97, 1.03), pan: 0.6
+end

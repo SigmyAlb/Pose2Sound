@@ -1,0 +1,74 @@
+synths = [:saw, :pluck, :tb303, :blade]
+effects = [:none, :reverb, :echo, :distortion]
+
+drums = [
+  [:drum_tom_hi_hard, :drum_tom_hi_soft, :drum_cowbell],
+  [:drum_tom_mid_hard, :drum_tom_mid_soft, :drum_tom_lo_soft],
+  [:drum_bass_hard, :drum_heavy_kick, :drum_bass_soft],
+  [:drum_snare_hard, :drum_snare_soft, :drum_tom_lo_hard]
+]
+cymbals_left = [
+  [:drum_cymbal_hard, :drum_splash_hard],
+  [:drum_cymbal_soft, :drum_splash_soft],
+  [:drum_cymbal_closed, :drum_cymbal_pedal],
+  [:drum_cymbal_open, :drum_splash_hard]
+]
+cymbals_right = [
+  [:drum_cymbal_open, :drum_cymbal_hard],
+  [:drum_cymbal_soft, :drum_splash_soft],
+  [:drum_cymbal_pedal, :drum_cymbal_closed],
+  [:drum_splash_hard, :drum_cymbal_open]
+]
+
+live_loop :pose2sound do
+  use_real_time
+  data = sync "/osc*/pose2sound/music"
+  device = data[0]
+  command = data[1]
+  note = data[2]
+  volume = data[3]
+  mix = data[4]
+
+  instrument_key = "p2s_#{device}_instrument"
+  effect_key = "p2s_#{device}_effect"
+  instrument = get(instrument_key) || 0
+  effect = get(effect_key) || 1
+
+  if command == "init"
+    set instrument_key, 0
+    set effect_key, 1
+  elsif command == "change_instr"
+    set instrument_key, (instrument + 1) % synths.length
+  elsif command == "change_fx"
+    set effect_key, (effect + 1) % effects.length
+  elsif command == "theremin" && volume > 0.05
+    if effect == 0 || mix < 0.05
+      synth synths[instrument], note: note, release: 0.3, amp: volume
+    elsif effect == 1
+      with_fx :reverb, mix: mix do
+        synth synths[instrument], note: note, release: 0.3, amp: volume
+      end
+    elsif effect == 2
+      with_fx :echo, phase: 0.25, decay: 2, mix: mix do
+        synth synths[instrument], note: note, release: 0.3, amp: volume
+      end
+    else
+      with_fx :distortion, distort: [mix, 0.95].min do
+        synth synths[instrument], note: note, release: 0.3, amp: volume
+      end
+    end
+  elsif command == "chord"
+    use_synth :prophet
+    play_chord chord(note, :m7), release: 0.35, amp: volume
+  elsif command == "bass"
+    synth :fm, note: note, release: 0.24, amp: volume
+  elsif command == "lead"
+    synth :blade, note: note, release: 0.22, amp: volume
+  elsif command == "drum"
+    sample choose(drums[note]), amp: volume, rate: rrand(0.97, 1.03), pan: 0
+  elsif command == "cymbal_left"
+    sample choose(cymbals_left[note]), amp: volume, rate: rrand(0.97, 1.03), pan: -0.6
+  elsif command == "cymbal_right"
+    sample choose(cymbals_right[note]), amp: volume, rate: rrand(0.97, 1.03), pan: 0.6
+  end
+end

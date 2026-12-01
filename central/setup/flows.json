@@ -1,0 +1,326 @@
+[
+  {
+    "id": "p2s_min_tab",
+    "type": "tab",
+    "label": "Pose2Sound",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "p2s_min_broker",
+    "type": "mqtt-broker",
+    "name": "Mosquitto",
+    "broker": "127.0.0.1",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {}
+  },
+  {
+    "id": "min_events",
+    "type": "mqtt in",
+    "name": "MQTT events",
+    "z": "p2s_min_tab",
+    "topic": "pose2sound/+/events",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "p2s_min_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 120,
+    "wires": [
+      [
+        "min_events_json"
+      ]
+    ]
+  },
+  {
+    "id": "min_events_json",
+    "type": "json",
+    "name": "Decode JSON events",
+    "z": "p2s_min_tab",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "x": 325,
+    "y": 120,
+    "wires": [
+      [
+        "min_osc"
+      ]
+    ]
+  },
+  {
+    "id": "min_osc",
+    "type": "function",
+    "name": "Music: MQTT to OSC",
+    "z": "p2s_min_tab",
+    "func": "const parts = msg.topic.split(\"/\");\nconst p = msg.payload;\n\nlet note = 0;\nlet volume = 0;\nlet mix = 0;\n\nif (p.type === \"theremin\" || p.type === \"chord\" || p.type === \"bass\" || p.type === \"lead\") {\n    note = p.note;\n    volume = p.volume;\n    mix = p.fx_mix;\n} else if (p.type === \"drum\" || p.type === \"cymbal_left\" || p.type === \"cymbal_right\") {\n    note = p.cell;\n    volume = p.volume;\n}\n\nfunction str(value) {\n    const b = Buffer.from(value + \"\\0\", \"utf8\");\n    const padding = Buffer.alloc((4 - b.length % 4) % 4);\n    return Buffer.concat([b, padding]);\n}\n\nfunction int(value) {\n    const b = Buffer.alloc(4);\n    b.writeInt32BE(value);\n    return b;\n}\n\nfunction float(value) {\n    const b = Buffer.alloc(4);\n    b.writeFloatBE(value);\n    return b;\n}\n\nconst telemetry = {\n    topic: msg.topic,\n    payload: p\n};\n\nmsg.payload = Buffer.concat([\n    str(\"/pose2sound/music\"),\n    str(\",ssiff\"),\n    str(parts[1]),\n    str(p.type),\n    int(note),\n    float(volume),\n    float(mix)\n]);\n\nreturn [msg, telemetry];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 540,
+    "y": 120,
+    "wires": [
+      [
+        "min_udp"
+      ],
+      [
+        "min_influx",
+        "min_ok_music"
+      ]
+    ]
+  },
+  {
+    "id": "min_udp",
+    "type": "udp out",
+    "name": "Sonic Pi (OSC)",
+    "z": "p2s_min_tab",
+    "addr": "127.0.0.1",
+    "iface": "",
+    "port": "4560",
+    "ipv": "udp4",
+    "outport": "",
+    "base64": false,
+    "multicast": "false",
+    "x": 790,
+    "y": 70,
+    "wires": []
+  },
+  {
+    "id": "min_status",
+    "type": "mqtt in",
+    "name": "MQTT heartbeat",
+    "z": "p2s_min_tab",
+    "topic": "pose2sound/+/status",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "p2s_min_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 255,
+    "wires": [
+      [
+        "min_status_json"
+      ]
+    ]
+  },
+  {
+    "id": "min_status_json",
+    "type": "json",
+    "name": "Decode JSON status",
+    "z": "p2s_min_tab",
+    "property": "payload",
+    "action": "obj",
+    "pretty": false,
+    "x": 325,
+    "y": 255,
+    "wires": [
+      [
+        "min_influx",
+        "min_ok_status"
+      ]
+    ]
+  },
+  {
+    "id": "min_presence",
+    "type": "mqtt in",
+    "name": "MQTT presence",
+    "z": "p2s_min_tab",
+    "topic": "pose2sound/+/presence",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "p2s_min_broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 350,
+    "wires": [
+      [
+        "min_influx",
+        "min_ok_presence"
+      ]
+    ]
+  },
+  {
+    "id": "min_influx",
+    "type": "function",
+    "name": "Metrics: to InfluxDB",
+    "z": "p2s_min_tab",
+    "func": "const parts = msg.topic.split(\"/\");\nconst p = msg.payload;\n\nlet measurement;\nlet fields;\nlet tags = \"device_id=\" + parts[1];\n\nif (parts[2] === \"presence\") {\n    measurement = \"p2s_presence\";\n\n    if (p === \"online\") {\n        fields = \"online=1i\";\n    } else {\n        fields = \"online=0i\";\n    }\n\n} else if (parts[2] === \"status\") {\n    measurement = \"p2s_status\";\n\n    if (p.tracking) {\n        fields = \"tracking=1i\";\n    } else {\n        fields = \"tracking=0i\";\n    }\n\n    fields += \",processing_ms=\" + p.processing_ms;\n\n    if (p.fps != null) {\n        fields += \",fps=\" + p.fps;\n    }\n\n} else {\n    if (p.type === \"init\") return null;\n\n    measurement = \"p2s_event\";\n    tags += \",event_type=\" + p.type;\n    fields = \"count=1i\";\n\n    if (p.type === \"theremin\" || p.type === \"chord\" || p.type === \"bass\" || p.type === \"lead\") {\n        fields += \",note=\" + p.note + \"i,volume=\" + p.volume +\n                  \",fx_mix=\" + p.fx_mix;\n    } else if (p.type === \"drum\" || p.type === \"cymbal_left\" || p.type === \"cymbal_right\") {\n        fields += \",cell=\" + p.cell + \"i,volume=\" + p.volume;\n    }\n}\n\nconst token = env.get(\"POSE2SOUND_INFLUX_WRITE_TOKEN\");\nif (!token) return null;\n\nmsg.payload = measurement + \",\" + tags + \" \" + fields + \" \" + Date.now();\n\nmsg.url = \"http://127.0.0.1:8086/api/v2/write?org=pose2sound&bucket=telemetry&precision=ms\";\nmsg.method = \"POST\";\nmsg.headers = {\n    Authorization: \"Token \" + token.trim(),\n    \"Content-Type\": \"text/plain; charset=utf-8\"\n};\n\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 790,
+    "y": 270,
+    "wires": [
+      [
+        "min_http"
+      ]
+    ]
+  },
+  {
+    "id": "min_http",
+    "type": "http request",
+    "name": "Write InfluxDB",
+    "z": "p2s_min_tab",
+    "method": "use",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 1020,
+    "y": 270,
+    "wires": [
+      [
+        "min_fail"
+      ]
+    ]
+  },
+  {
+    "id": "min_fail",
+    "type": "switch",
+    "name": "Only failed writes",
+    "z": "p2s_min_tab",
+    "property": "statusCode",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "neq",
+        "v": "204",
+        "vt": "num"
+      }
+    ],
+    "checkall": "true",
+    "repair": false,
+    "outputs": 1,
+    "x": 1220,
+    "y": 270,
+    "wires": [
+      [
+        "min_debug"
+      ]
+    ]
+  },
+  {
+    "id": "min_catch",
+    "type": "catch",
+    "name": "Network errors",
+    "z": "p2s_min_tab",
+    "scope": [
+      "min_http"
+    ],
+    "uncaught": false,
+    "x": 1020,
+    "y": 350,
+    "wires": [
+      [
+        "min_debug"
+      ]
+    ]
+  },
+  {
+    "id": "min_debug",
+    "type": "debug",
+    "name": "Monitoring errors",
+    "z": "p2s_min_tab",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1400,
+    "y": 305,
+    "wires": []
+  },
+  {
+    "id": "min_ok_music",
+    "type": "debug",
+    "name": "OK: music accepted",
+    "z": "p2s_min_tab",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1020,
+    "y": 155,
+    "wires": []
+  },
+  {
+    "id": "min_ok_status",
+    "type": "debug",
+    "name": "OK: heartbeat received",
+    "z": "p2s_min_tab",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 600,
+    "y": 215,
+    "wires": []
+  },
+  {
+    "id": "min_ok_presence",
+    "type": "debug",
+    "name": "OK: device presence",
+    "z": "p2s_min_tab",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 585,
+    "y": 395,
+    "wires": []
+  }
+]

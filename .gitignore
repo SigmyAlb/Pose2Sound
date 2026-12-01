@@ -1,0 +1,7 @@
+.secrets/
+.node-red/
+__pycache__/
+*.pyc
+.venv/
+venv/
+models/*.task

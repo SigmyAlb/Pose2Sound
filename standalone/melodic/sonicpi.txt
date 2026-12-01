@@ -1,0 +1,51 @@
+synths = [:saw, :pluck, :tb303, :blade]
+fx_list = [:none, :reverb, :echo, :distortion]
+
+set :synth_idx, 0
+set :fx_idx, 1
+
+live_loop :instrument_selector do
+  use_real_time
+  sync "/osc*/change_instr"
+  idx = (get(:synth_idx) + 1) % synths.length
+  set :synth_idx, idx
+  sample :elec_blip, rate: 1.5
+end
+
+live_loop :fx_selector do
+  use_real_time
+  sync "/osc*/change_fx"
+  idx = (get(:fx_idx) + 1) % fx_list.length
+  set :fx_idx, idx
+  sample :gui_ack, rate: 2.0
+end
+
+live_loop :theremin_player do
+  use_real_time
+  data = sync "/osc*/theremin"
+  note_val = data[0]
+  vol_val = data[1]
+  mix_val = data[2]
+  
+  s_name = synths[get(:synth_idx)]
+  f_name = fx_list[get(:fx_idx)]
+  
+  if vol_val > 0.05
+    if f_name == :none or mix_val < 0.05
+      synth s_name, note: note_val, release: 0.3, amp: vol_val
+    elsif f_name == :reverb
+      with_fx :reverb, mix: mix_val do
+        synth s_name, note: note_val, release: 0.3, amp: vol_val
+      end
+    elsif f_name == :echo
+      with_fx :echo, phase: 0.25, decay: 2, mix: mix_val do
+        synth s_name, note: note_val, release: 0.3, amp: vol_val
+      end
+    elsif f_name == :distortion
+      d_val = [mix_val, 0.95].min
+      with_fx :distortion, distort: d_val do
+        synth s_name, note: note_val, release: 0.3, amp: vol_val
+      end
+    end
+  end
+end
